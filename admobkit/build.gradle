@@ -55,7 +55,7 @@ dependencies {
     implementation 'com.google.android.ump:user-messaging-platform:3.1.0'
 
     // In App Billing
-    implementation 'com.android.billingclient:billing-ktx:7.1.1'
+    implementation 'com.android.billingclient:billing-ktx:8.3.0'
 
     // Tests
     testImplementation 'junit:junit:4.13.2'
