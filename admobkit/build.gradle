@@ -3,10 +3,10 @@ apply plugin: 'kotlin-android'
 
 android {
     namespace "br.com.frizeiro.admobkit"
-    compileSdk 35
+    compileSdk 36
 
     defaultConfig {
-        minSdkVersion 21
+        minSdkVersion 23
         targetSdk 35
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
