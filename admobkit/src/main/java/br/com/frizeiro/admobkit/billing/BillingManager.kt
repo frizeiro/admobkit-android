@@ -6,7 +6,7 @@ import br.com.frizeiro.admobkit.billing.extensions.asBillingPurchases
 import com.android.billingclient.api.*
 import com.android.billingclient.api.BillingClient.BillingResponseCode.OK
 import com.android.billingclient.api.BillingClient.BillingResponseCode.SERVICE_DISCONNECTED
-import com.android.billingclient.api.BillingClient.SkuType.INAPP
+import com.android.billingclient.api.BillingClient.ProductType.INAPP
 import com.android.billingclient.api.Purchase.PurchaseState.PENDING
 import com.android.billingclient.api.Purchase.PurchaseState.PURCHASED
 import java.lang.ref.WeakReference
@@ -30,7 +30,11 @@ class BillingManager(activity: Activity) {
     private val billingClient: BillingClient by lazy {
         BillingClient.newBuilder(activity)
             .setListener(::onPurchasesUpdated)
-            .enablePendingPurchases()
+            .enablePendingPurchases(
+                PendingPurchasesParams.newBuilder()
+                    .enableOneTimeProducts()
+                    .build()
+            )
             .build()
     }
 
@@ -80,15 +84,15 @@ class BillingManager(activity: Activity) {
 
     fun launchBillingFlow(product: BillingProduct) {
         ensureConnection {
-            performLaunchBillingFlow(product.skuDetails)
+            performLaunchBillingFlow(product.productDetails)
         }
     }
 
     @JvmName("launchBillingFlowSku")
     fun launchBillingFlow(sku: String) {
         ensureConnection {
-            performQuerySkuDetails(listOf(sku)) { skuDetails ->
-                skuDetails.firstOrNull()?.let {
+            performQuerySkuDetails(listOf(sku)) { productDetails ->
+                productDetails.firstOrNull()?.let {
                     performLaunchBillingFlow(it)
                 }
             }
@@ -114,24 +118,36 @@ class BillingManager(activity: Activity) {
     }
 
     private fun performQueryPurchases() {
-        billingClient.queryPurchasesAsync(INAPP) { billingResult, list ->
+        val params = QueryPurchasesParams
+            .newBuilder()
+            .setProductType(INAPP)
+            .build()
+
+        billingClient.queryPurchasesAsync(params) { billingResult, list ->
             if (billingResult.responseCode == OK) {
                 handlePurchases(list)
             }
         }
     }
 
-    private fun performQuerySkuDetails(skus: List<String>, resultHandler: ((List<SkuDetails>) -> Unit)? = null) {
-        val params = SkuDetailsParams
+    private fun performQuerySkuDetails(skus: List<String>, resultHandler: ((List<ProductDetails>) -> Unit)? = null) {
+        val products = skus.map {
+            QueryProductDetailsParams.Product
+                .newBuilder()
+                .setProductId(it)
+                .setProductType(INAPP)
+                .build()
+        }
+
+        val params = QueryProductDetailsParams
             .newBuilder()
-            .setSkusList(skus)
-            .setType(INAPP)
+            .setProductList(products)
             .build()
 
-        billingClient.querySkuDetailsAsync(params) { result, detailsList ->
+        billingClient.queryProductDetailsAsync(params) { result, detailsResult ->
             when (result.responseCode) {
                 OK -> {
-                    val list = detailsList ?: listOf()
+                    val list = detailsResult.productDetailsList
                     resultHandler?.invoke(list)
                     productsListener?.onResult(list.asBillingProducts)
                 }
@@ -143,12 +159,17 @@ class BillingManager(activity: Activity) {
         }
     }
 
-    private fun performLaunchBillingFlow(productDetails: SkuDetails) {
+    private fun performLaunchBillingFlow(productDetails: ProductDetails) {
         val activity = activity.get() ?: return
+
+        val productDetailsParams = BillingFlowParams.ProductDetailsParams
+            .newBuilder()
+            .setProductDetails(productDetails)
+            .build()
 
         val flowParams = BillingFlowParams
             .newBuilder()
-            .setSkuDetails(productDetails)
+            .setProductDetailsParamsList(listOf(productDetailsParams))
             .build()
 
         billingClient.launchBillingFlow(activity, flowParams)

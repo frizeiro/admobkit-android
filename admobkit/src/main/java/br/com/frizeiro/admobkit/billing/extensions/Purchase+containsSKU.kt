@@ -10,7 +10,7 @@ import com.android.billingclient.api.Purchase
 @JvmName("skusPurchase")
 fun List<Purchase>.skus(): List<String> {
     val list = arrayListOf<String>()
-    forEach { list + it.skus }
+    forEach { list + it.products }
     return list
 }
 
