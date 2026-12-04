@@ -45,9 +45,16 @@ Add the dependency:
 ```gradle
 dependencies {
     ...
-    implementation 'com.github.frizeiro:admobkit-android:0.6.2'
+    implementation 'com.github.frizeiro:admobkit-android:0.7.0'
 }
 ```
+
+# How to release
+
+The version lives in `VERSION_NAME` (`gradle.properties`). Bump it and merge into `master`: the
+[JitPack release](.github/workflows/jitpack-release.yml) workflow creates the tag, triggers and
+waits for the JitPack build and creates the GitHub release. Merging without bumping the version
+only re-checks the existing release.
 
 # How to use
 
