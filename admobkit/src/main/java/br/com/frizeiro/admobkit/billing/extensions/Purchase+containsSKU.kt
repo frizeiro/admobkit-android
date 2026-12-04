@@ -9,16 +9,12 @@ import com.android.billingclient.api.Purchase
 
 @JvmName("skusPurchase")
 fun List<Purchase>.skus(): List<String> {
-    val list = arrayListOf<String>()
-    forEach { list + it.products }
-    return list
+    return flatMap { it.products }
 }
 
 @JvmName("skusBillingPurchase")
 fun List<BillingPurchase>.skus(): List<String> {
-    val list = arrayListOf<String>()
-    forEach { list + it.skus }
-    return list
+    return flatMap { it.skus }
 }
 
 @JvmName("containsPurchase")
