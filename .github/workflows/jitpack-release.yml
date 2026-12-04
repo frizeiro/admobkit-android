@@ -1,0 +1,89 @@
+# Releases the library when master changes: creates the VERSION_NAME tag (gradle.properties),
+# triggers the JitPack build of that tag and waits for it, and creates the GitHub release.
+# Merging into master without bumping VERSION_NAME only re-checks the existing release.
+name: JitPack release
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: jitpack-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      JITPACK_PATH: com/github/${{ github.repository_owner }}/${{ github.event.repository.name }}
+      JITPACK_ID: com.github.${{ github.repository_owner }}/${{ github.event.repository.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read version
+        id: version
+        run: |
+          version="$(sed -n 's/^VERSION_NAME=//p' gradle.properties | tr -d '[:space:]')"
+          if [ -z "$version" ]; then
+            echo "::error::VERSION_NAME not found in gradle.properties"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version: $version"
+
+      - name: Create tag
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null; then
+            echo "Tag $VERSION already exists at $(git rev-parse --short "$VERSION^{}")."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$VERSION" -m "Release $VERSION"
+          git push origin "refs/tags/$VERSION"
+
+      - name: Build on JitPack
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          base="https://jitpack.io/$JITPACK_PATH/$VERSION"
+          artifact="$(basename "$JITPACK_PATH")"
+          for attempt in $(seq 1 60); do
+            # The first request for the artifact starts the build on JitPack.
+            code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 120 "$base/$artifact-$VERSION.pom" || true)"
+            if [ "$code" = "200" ]; then
+              echo "JitPack build of $VERSION is available: implementation '${JITPACK_ID/\//:}:$VERSION'"
+              exit 0
+            fi
+
+            status="$(curl -fsS "https://jitpack.io/api/builds/$JITPACK_ID/$VERSION" | jq -r '.status // empty' || true)"
+            echo "Attempt $attempt: HTTP $code, status '${status:-unknown}'"
+            if [ "$status" = "Error" ]; then
+              echo "::error::JitPack build of $VERSION failed: $base/build.log"
+              curl -fsS "$base/build.log" | tail -n 60 || true
+              exit 1
+            fi
+            sleep 30
+          done
+          echo "::error::JitPack build of $VERSION did not finish in time: $base/build.log"
+          exit 1
+
+      - name: Create GitHub release
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "Release $VERSION already exists."
+            exit 0
+          fi
+          gh release create "$VERSION" --verify-tag --title "$VERSION" --generate-notes
